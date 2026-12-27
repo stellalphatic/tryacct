@@ -1,0 +1,8 @@
+tryacct
+*.o
+dashboard/dist/
+dashboard/node_modules/
+tryacct-ledger.json
+tryacct-trace.jsonl
+.tryacct/
+*.log
