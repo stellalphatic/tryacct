@@ -62,6 +62,7 @@ static int cmd_fork(int argc,char **argv){
     if(copy_tree(src,dst,&rf)){
         if(!access(dst,F_OK)&&remove_tree(dst))return 4;
         if(overlay_mount(src,dst,argv[4])){
+            fputs("overlay mount unavailable; using copy fallback\n",stderr);
             backend="copy";rf=0;
             if(copy_tree(src,dst,&rf)){if(!access(dst,F_OK))remove_tree(dst);perror("fork");return 4;}
         }else backend="overlay";
@@ -284,7 +285,7 @@ static int run(int argc,char **argv){
     if(write(gate[1],"x",1)!=1)kill(pid,SIGKILL);
     close(gate[1]);event(trace,"exec",NULL);
     int status=0,timed=0;struct rusage ru={0};
-    long long peakrss=-1,peakpids=0,cpu=-1,io_rd=-1,io_wr=-1;
+    long long peakrss=-1,peakpids=-1,cpu=-1,io_rd=-1,io_wr=-1;
     long long initial_oom=cg_ok?cgroup_value(cg,"memory.events","oom_kill "):-1;
     double last_sample=now();
     for(;;){
@@ -304,11 +305,12 @@ static int run(int argc,char **argv){
         last_sample=sample_time;
         long long rss=0,np=0;
         long long pcpu=proc_metrics(pid,&rss,&np,trace);
-        if(pcpu<0||np==0){event(trace,"sample-gap","process snapshot unavailable");r.dropped++;}
+        if(np==0)pcpu=-1;
+        if(pcpu<0){event(trace,"sample-gap","process snapshot unavailable");r.dropped++;}
         if(pcpu>=0)cpu=pcpu;
-        if(rss>peakrss)peakrss=rss;
-        if(np>peakpids)peakpids=np;
-        long long cur=cg_ok?cgroup_value(cg,"memory.current",NULL):rss;
+        if(np>0&&rss>peakrss)peakrss=rss;
+        if(np>0&&np>peakpids)peakpids=np;
+        long long cur=cg_ok?cgroup_value(cg,"memory.current",NULL):np>0?rss:-1;
         long long cpeak=cg_ok?cgroup_value(cg,"memory.peak",NULL):peakrss;
         long long ccpu=cg_ok?cgroup_value(cg,"cpu.stat","usage_usec"):cpu;
         long long rd=-1,wr=-1;
@@ -320,7 +322,7 @@ static int run(int argc,char **argv){
         nullable(trace,ccpu<0?-1:cg_ok?ccpu*1000:ccpu);
         fputs(",\"memoryCurrentBytes\":",trace);nullable(trace,cur);
         fputs(",\"memoryPeakBytes\":",trace);nullable(trace,cpeak);
-        fputs(",\"pids\":",trace);nullable(trace,np);
+        fputs(",\"pids\":",trace);nullable(trace,np>0?np:-1);
         fputs(",\"ioReadBytes\":",trace);nullable(trace,rd);
         fputs(",\"ioWriteBytes\":",trace);nullable(trace,wr);
         fputs(",\"source\":",trace);jsonstr(trace,cg_ok?"cgroup-v2":"proc");
@@ -336,6 +338,10 @@ static int run(int argc,char **argv){
     else r.cpu=(long long)(ru.ru_utime.tv_sec+ru.ru_stime.tv_sec)*1000000000LL+
                (ru.ru_utime.tv_usec+ru.ru_stime.tv_usec)*1000;
     r.peak=cg_ok?cgroup_value(cg,"memory.peak",NULL):peakrss;
+    if(!cg_ok&&ru.ru_maxrss>0){
+        long long leader_peak=(long long)ru.ru_maxrss*1024;
+        if(leader_peak>r.peak)r.peak=leader_peak;
+    }
     r.max_pids=peakpids;
     if(cg_ok){
         r.anon=cgroup_value(cg,"memory.stat","anon");

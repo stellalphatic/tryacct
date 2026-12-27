@@ -6,6 +6,8 @@
 - Added overlay workspace fallback between reflink and copy.
 - Added cgroup and sampled process I/O accounting, sample-gap and known OOM trace events, and dashboard display.
 - Recorded measured VM and process results plus unavailable cgroup and overlay checks in the lab report.
+- Added a repeatable supervisor demo script, a live dashboard run-to-ledger link, NDJSON trace loading, and browser-verified live charts.
+- Added Ubuntu GitHub Actions checks for the runner and dashboard. Live cgroup enforcement and overlay mounting remain unverified on this host; guest I/O and periodic guest samples remain unknown.
 
 ## 0.1.0
 

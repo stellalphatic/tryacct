@@ -87,6 +87,20 @@ def write_result(result, trace_path):
     shutil.copyfile(trace_path, out / "trace.jsonl")
 
 
+def cleanup_on_parent_exit(parent_pid, root):
+    """Remove the command disk if the launcher is killed without Python cleanup."""
+    path = Path(root).resolve()
+    if path.parent != Path(tempfile.gettempdir()).resolve() or not path.name.startswith("tryacct-vm-"):
+        return 2
+    while path.exists() and os.getppid() == parent_pid:
+        time.sleep(0.2)
+    if path.exists():
+        # Firecracker has a parent-death SIGKILL; give it time to release the disk.
+        time.sleep(0.5)
+        shutil.rmtree(path, ignore_errors=True)
+    return 0
+
+
 def main(command):
     attempt = os.environ["TRYACCT_ATTEMPT_ID"]
     trace_path = Path(os.environ["TRYACCT_TRACE"])
@@ -128,6 +142,10 @@ def main(command):
             start = time.monotonic()
             with tempfile.TemporaryDirectory(prefix="tryacct-vm-") as tmp:
                 tmp = Path(tmp)
+                subprocess.Popen([sys.executable, __file__, "cleanup", str(os.getpid()), str(tmp)],
+                                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                 stderr=subprocess.DEVNULL, start_new_session=True,
+                                 close_fds=True)
                 staging = tmp / "staging"
                 shutil.copytree(source, staging, symlinks=True)
                 for reserved in (".tryacct-command", ".tryacct-result"):
@@ -205,5 +223,7 @@ if __name__ == "__main__":
         print(json.dumps(probe()))
     elif len(sys.argv) > 2 and sys.argv[1] == "run":
         sys.exit(main(sys.argv[2:]))
+    elif len(sys.argv) == 4 and sys.argv[1] == "cleanup":
+        sys.exit(cleanup_on_parent_exit(int(sys.argv[2]), sys.argv[3]))
     else:
         sys.exit(2)

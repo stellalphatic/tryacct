@@ -44,12 +44,27 @@ async function startRun(body) {
   args.push('--trace',`.tryacct/${id}.jsonl`,'--',...body.argv);
   await mkdir(join(project,'.tryacct'),{recursive:true});
   const child=spawn(runner,args,{cwd:project,stdio:['ignore','pipe','pipe'],shell:false});
-  const stateObj={ id, status:'running', started, argv:body.argv, stdout:'', stderr:'', exitCode:null };
+  const stateObj={ id, status:'running', started, argv:body.argv, stdout:'', stderr:'', exitCode:null, attemptId:null };
   active.set(id,stateObj);
   child.stdout.on('data',d=>{stateObj.stdout=(stateObj.stdout+d).slice(-4000);});
   child.stderr.on('data',d=>{stateObj.stderr=(stateObj.stderr+d).slice(-4000);});
   child.on('error',e=>{stateObj.status='failed';stateObj.stderr=e.message;});
-  child.on('exit',(code)=>{stateObj.exitCode=code;stateObj.status='finished';stateObj.finished=Date.now();});
+  child.on('close',async(code)=>{
+    stateObj.exitCode=code;
+    stateObj.finished=Date.now();
+    try {
+      const raw=await readFile(join(project,'.tryacct',`${id}.jsonl`),'utf8');
+      const attemptId=JSON.parse(raw.split('\n',1)[0]).attemptId;
+      if(!idPattern.test(attemptId))throw new Error('Runner trace has no attempt ID');
+      await record(attemptId,'ledger.json');
+      await record(attemptId,'trace.jsonl');
+      stateObj.attemptId=attemptId;
+      stateObj.status='finished';
+    } catch(e) {
+      stateObj.status='failed';
+      stateObj.stderr=(stateObj.stderr+'\nArchived run unavailable: '+e.message).trim();
+    }
+  });
   return stateObj;
 }
 async function handler(req,res) {

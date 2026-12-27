@@ -35,6 +35,8 @@ class RunnerTests(unittest.TestCase):
         a = self.ledger()
         self.assertEqual(a['status'], 'ok')
         self.assertIn(a['measurementMethod'], ['proc-rusage', 'cgroup-v2'])
+        if a['measurementMethod'] == 'proc-rusage':
+            self.assertGreater(a['peakMemoryBytes'], 0)
         trace = [json.loads(x) for x in (self.cwd / 'tryacct-trace.jsonl').read_text().splitlines()]
         self.assertEqual(trace[0]['type'], 'header')
         self.assertTrue(any(x['type'] in ('sample', 'event') for x in trace[1:]))
@@ -106,10 +108,14 @@ class RunnerTests(unittest.TestCase):
         (src / 'data').write_text('original')
         p = self.call('fork', src, '--name', 'trial')
         self.assertEqual(p.returncode, 0, p.stderr)
-        self.assertIn(p.stdout.strip().rsplit('(', 1)[-1].rstrip(')'),
-                      ('reflink', 'overlay', 'copy'))
+        backend = p.stdout.strip().rsplit('(', 1)[-1].rstrip(')')
+        self.assertIn(backend, ('reflink', 'overlay', 'copy'))
         workspace = self.cwd / 'state' / 'tryacct' / 'workspaces' / 'trial'
-        (workspace / 'data').write_text('changed')
+        p = self.call('run', '--workspace', 'trial', '--', '/bin/sh', '-c',
+                      'printf changed > data')
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertEqual((workspace / 'data').read_text(), 'changed')
+        self.assertEqual(self.ledger()['workspaceBackend'], backend)
         self.assertEqual((src / 'data').read_text(), 'original')
         self.assertEqual(self.call('drop', 'trial').returncode, 0)
         self.assertTrue(src.exists())

@@ -4,4 +4,6 @@ Build with `cd dashboard && npm run build`, then run `./tryacct serve` from the 
 
 Records come from `$XDG_STATE_HOME/tryacct/attempts` or `~/.local/state/tryacct/attempts`. A CLI run appears after refresh. Attempt detail shows I/O read and write bytes, sample gap count, and event reasons alongside CPU and memory. The browser never computes CPU or memory from its own timers. Null is displayed as `unknown` and omitted from charts. Old ledger command text is never executed.
 
+Live traces are newline-delimited JSON and are read as text. Once the runner archives a record, the live status contains its ledger `attemptId`; the finished-run button opens that exact attempt's ledger and trace. The server's temporary live-run ID is used only while polling the process.
+
 `tryacct serve --bind ADDRESS --port PORT` defaults to loopback port 8787. A non-loopback bind requires `TRYACCT_ACCESS_TOKEN`, sent as a bearer token. This prototype is meant for local use and does not provide TLS. Do not put a token in client-side code.
