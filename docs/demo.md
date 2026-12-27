@@ -76,3 +76,11 @@ Open <http://127.0.0.1:8787>, choose **New run**, **microVM**, workspace `presen
 - microVM: “KVM or a pinned guest prerequisite is unavailable, so TryAcct disables microVM and does not execute the guest command on the host.”
 
 Process and cgroup accounting is not a security sandbox. The microVM launcher does not use the Firecracker jailer. The demo shows fork/exec/wait, process groups, signals and reaping, file copy-on-write where available, cgroup accounting only where delegated, `/proc` sampling and PSI, and the distinction between RSS and anonymous memory. Describe the guest boundary only after a live guest attempt succeeds and its ledger is archived.
+
+## Dashboard presentation flow and measured response times
+
+Build the dashboard with `cd dashboard && npm run build && cd ..`, then start `./tryacct serve` in the same `XDG_STATE_HOME` environment used for the demo script. Open <http://127.0.0.1:8787>. Click **Overview** and confirm the CLI attempts appear after Refresh. Choose **New run → /bin/sleep 2**; watch the measured memory point and subsequent trace samples update without replacing the form or live page. After the run finishes, click **Open archived ledger and trace**. Refresh the detail URL and use Back to confirm the same attempt and live view return. Click **Compare** for two process attempts with the same measurement method, then **Host probe** for capability and bind status. At 390 px, use the overview table's horizontal scroll to inspect every column.
+
+When the pinned guest manifest, KVM, and a named workspace are available, choose the microVM `/bin/true` preset, run it, and show its lifecycle events and the periodic-guest-samples notice. Without those prerequisites, the option remains disabled with the probe reason and no host execution is labeled microVM. If the user cannot create a child cgroup, say: “This host records process measurements without cgroup enforcement.”
+
+On this host, 30 loopback requests per endpoint measured p50/p95 of 2.3/5.6 ms for `/`, 2.4/3.4 ms for `/api/attempts`, 1.7/3.7 ms for cached `/api/probe`, and 1.6/2.3 ms for a live `/api/runs/:id/trace`. Twenty uncached probes measured 65.8/147.1 ms. In one browser run, the first sample appeared 77 ms after form submission. See [dashboard.md](dashboard.md) for the method and limits of these measurements.

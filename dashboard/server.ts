@@ -1,5 +1,5 @@
 import { createServer } from 'node:http';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { readFile, readdir, mkdir } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -34,10 +34,43 @@ async function attempts() {
   return out.sort((a,b)=>b.attemptId.localeCompare(a.attemptId));
 }
 async function record(id, file) { if (!idPattern.test(id) || !['ledger.json','trace.jsonl'].includes(file)) throw new Error('Invalid record path'); return readFile(join(state,'attempts',id,file),'utf8'); }
-function probe() { const r=spawnSync(runner,['probe'],{encoding:'utf8',timeout:30000}); if(r.error || r.status) throw new Error(r.stderr || r.error?.message || 'Probe failed'); return JSON.parse(r.stdout); }
+let cachedProbe = null;
+let cachedAt = 0;
+let pendingProbe = null;
+function runProbe() {
+  const started = performance.now();
+  return new Promise((resolve, reject) => {
+    const child = spawn(runner, ['probe'], { stdio: ['ignore', 'pipe', 'pipe'], shell: false });
+    let stdout = '', stderr = '', settled = false;
+    const timeout = setTimeout(() => child.kill('SIGKILL'), 30000);
+    child.stdout.on('data', chunk => { stdout += chunk; });
+    child.stderr.on('data', chunk => { stderr += chunk; });
+    child.on('error', error => { if (!settled) { settled = true; clearTimeout(timeout); reject(error); } });
+    child.on('close', code => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      if (code !== 0) return reject(new Error(stderr || 'Probe failed or timed out'));
+      try { resolve({ ...JSON.parse(stdout), probeDurationMs: Math.round(performance.now() - started) }); }
+      catch (error) { reject(error); }
+    });
+  });
+}
+async function probe({ fresh = false } = {}) {
+  if (!fresh && cachedProbe && performance.now() - cachedAt < 2000) return cachedProbe;
+  if (!fresh && pendingProbe) return pendingProbe;
+  const request = runProbe().then(result => {
+    cachedProbe = result;
+    cachedAt = performance.now();
+    return result;
+  });
+  if (fresh) return request;
+  pendingProbe = request;
+  try { return await request; } finally { pendingProbe = null; }
+}
 async function startRun(body) {
   validRun(body);
-  if (body.backend === 'microvm' && !microvmEnabled(probe())) throw new Error('microVM unavailable on this host');
+  if (body.backend === 'microvm' && !microvmEnabled(await probe({ fresh: true }))) throw new Error('microVM unavailable on this host');
   const args=['run','--backend',body.backend];
   if(body.workspace)args.push('--workspace',body.workspace);
   for(const k of ['memory','cpus','pids','timeout'])if(body[k])args.push(`--${k}`,String(body[k]));
@@ -73,7 +106,7 @@ async function handler(req,res) {
     if (token && !['127.0.0.1','localhost','::1'].includes(bind) && req.headers.authorization !== `Bearer ${token}`) return send(res,401,{error:'Access token required'});
     const url=new URL(req.url,`http://${bind}:${port}`); const parts=url.pathname.split('/').filter(Boolean);
     if (parts[0]==='api') {
-      if(req.method==='GET' && parts[1]==='probe')return send(res,200,{...probe(),bind,port});
+      if(req.method==='GET' && parts[1]==='probe')return send(res,200,{...await probe(),bind,port});
       if(req.method==='GET' && parts[1]==='attempts' && parts.length===2)return send(res,200,await attempts());
       if(req.method==='GET' && parts[1]==='attempts' && parts.length===4){const file=parts[3]==='ledger'?'ledger.json':parts[3]==='trace'?'trace.jsonl':null;if(!file)throw new Error('Unknown record');const raw=await record(parts[2],file);return send(res,200,file==='ledger.json'?JSON.parse(raw):raw,file==='ledger.json'?'application/json':'application/x-ndjson');}
       if(req.method==='POST' && parts[1]==='run'){const body=await readBody(req);return send(res,202,await startRun(body));}

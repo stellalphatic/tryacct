@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { access, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -13,7 +13,7 @@ test('a finished live run resolves to its archived ledger and trace', async t =>
   const base = `http://127.0.0.1:${port}`;
   const child = spawn(process.execPath, ['dist/server.js'], {
     cwd: join(import.meta.dirname, '..'),
-    env: { ...process.env, XDG_STATE_HOME: state, TRYACCT_PORT: String(port) },
+    env: { ...process.env, XDG_STATE_HOME: state, TRYACCT_PORT: String(port), TRYACCT_MICROVM_CONFIG: '' },
     stdio: ['ignore', 'ignore', 'pipe']
   });
   let serverError = '';
@@ -27,12 +27,23 @@ test('a finished live run resolves to its archived ledger and trace', async t =>
     }
     if (!ready && /listen (EPERM|EACCES)/.test(serverError)) { t.skip('local TCP bind is restricted'); return; }
     assert.ok(ready, `dashboard server should start: ${serverError}`);
+    const probe = await (await fetch(`${base}/api/probe`)).json();
+    assert.equal(probe.microvmAvailable, false);
+    assert.equal(typeof probe.probeDurationMs, 'number');
     const missingWorkspace = await fetch(`${base}/api/run`, {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ backend: 'microvm', argv: ['/bin/true'] })
     });
     assert.equal(missingWorkspace.status, 400);
     assert.match((await missingWorkspace.json()).error, /named workspace/);
+    const marker = join(state, 'must-not-run-on-host');
+    const unavailableGuest = await fetch(`${base}/api/run`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ backend: 'microvm', workspace: 'named-workspace', argv: ['/bin/sh', '-c', `touch ${marker}`] })
+    });
+    assert.equal(unavailableGuest.status, 400);
+    assert.match((await unavailableGuest.json()).error, /unavailable/);
+    await assert.rejects(access(marker), /ENOENT/);
     const created = await fetch(`${base}/api/run`, {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ backend: 'process', argv: ['/bin/sleep', '1'] })
