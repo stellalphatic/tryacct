@@ -1,5 +1,8 @@
 tryacct
+guest-agent
 *.o
+__pycache__/
+*.pyc
 dashboard/dist/
 dashboard/node_modules/
 tryacct-ledger.json

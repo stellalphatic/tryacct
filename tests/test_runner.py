@@ -38,6 +38,11 @@ class RunnerTests(unittest.TestCase):
         trace = [json.loads(x) for x in (self.cwd / 'tryacct-trace.jsonl').read_text().splitlines()]
         self.assertEqual(trace[0]['type'], 'header')
         self.assertTrue(any(x['type'] in ('sample', 'event') for x in trace[1:]))
+        for sample in (x for x in trace if x['type'] == 'sample'):
+            self.assertIn('ioReadBytes', sample)
+            self.assertIn('ioWriteBytes', sample)
+            self.assertEqual(sample['pidsSource'], 'proc')
+            self.assertIn(sample['ioSource'], ('proc', 'cgroup-v2'))
         p = self.call('run', '--', '/bin/false')
         self.assertEqual(p.returncode, 1)
         self.assertEqual(self.ledger()['status'], 'command-failed')
@@ -55,12 +60,54 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(self.ledger()['backend'], 'microvm')
         self.assertEqual(self.ledger()['status'], 'infra-error')
 
+    def test_microvm_rejects_bad_image_pin(self):
+        fake = self.cwd / 'fake'
+        fake.write_bytes(b'not a guest image')
+        manifest = self.cwd / 'microvm.json'
+        manifest.write_text(json.dumps({key: {'path': str(fake), 'sha256': '0' * 64}
+                                        for key in ('firecracker', 'kernel', 'rootfs')}))
+        self.env['TRYACCT_MICROVM_CONFIG'] = str(manifest)
+        p = self.call('probe')
+        self.assertFalse(json.loads(p.stdout)['microvmAvailable'])
+        self.assertIn('sha256 mismatch', json.loads(p.stdout)['microvmReason'])
+        p = self.call('run', '--backend', 'microvm', '--workspace', 'trial', '--', '/bin/true')
+        self.assertEqual(p.returncode, 4)
+        self.assertEqual(self.ledger()['status'], 'infra-error')
+
+    def test_proc_io_accounting(self):
+        p = self.call('run', '--', '/bin/sh', '-c',
+                      'dd if=/dev/zero of=data bs=1048576 count=4 2>/dev/null; sleep 0.4')
+        self.assertEqual(p.returncode, 0, p.stderr)
+        trace = [json.loads(x) for x in (self.cwd / 'tryacct-trace.jsonl').read_text().splitlines()]
+        self.assertTrue(any(x['type'] == 'sample' and isinstance(x['ioWriteBytes'], int)
+                            for x in trace))
+        self.assertIsInstance(self.ledger()['ioWriteBytes'], int)
+
+    def test_cgroup_io_and_known_oom_parsers(self):
+        (self.cwd / 'io.stat').write_text(
+            '8:0 rbytes=4096 wbytes=8192 rios=1 wios=2\n'
+            '8:16 rbytes=100 wbytes=200 rios=1 wios=1\n')
+        (self.cwd / 'memory.events').write_text(
+            'low 0\nhigh 0\nmax 0\noom 2\noom_kill 2\n')
+        helper = self.cwd / 'metrics-test'
+        build = subprocess.run(['cc', '-I' + str(ROOT / 'include'), '-O2',
+                                '-std=c11', '-Wall', '-Wextra', '-Werror',
+                                str(ROOT / 'tests/test_metrics.c'), '-o', str(helper)],
+                               capture_output=True, text=True)
+        self.assertEqual(build.returncode, 0, build.stderr)
+        result = subprocess.run([str(helper), str(self.cwd)],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), '4196 8392 2')
+
     def test_workspace_source_unchanged(self):
         src = self.cwd / 'source'
         src.mkdir()
         (src / 'data').write_text('original')
         p = self.call('fork', src, '--name', 'trial')
         self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn(p.stdout.strip().rsplit('(', 1)[-1].rstrip(')'),
+                      ('reflink', 'overlay', 'copy'))
         workspace = self.cwd / 'state' / 'tryacct' / 'workspaces' / 'trial'
         (workspace / 'data').write_text('changed')
         self.assertEqual((src / 'data').read_text(), 'original')

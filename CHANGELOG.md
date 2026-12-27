@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased — 0.1.0
+## Unreleased — 0.2.0
+
+- Added pinned Firecracker guest launch, a static guest agent, a smoke-image builder, and live KVM verification.
+- Added overlay workspace fallback between reflink and copy.
+- Added cgroup and sampled process I/O accounting, sample-gap and known OOM trace events, and dashboard display.
+- Recorded measured VM and process results plus unavailable cgroup and overlay checks in the lab report.
+
+## 0.1.0
 
 - Added the C runner, process supervision, `/proc` sampling, ledger and trace records, workspace copy and reflink attempts, local dashboard, and unavailable microVM path.
-- MicroVM launch and overlay workspace mounting remain open work.

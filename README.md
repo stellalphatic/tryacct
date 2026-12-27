@@ -4,9 +4,9 @@ TryAcct is a Linux attempt lab for commands run by coding agents or fixture scri
 
 ## Platform and current scope
 
-Linux and WSL 2 are supported targets. Native Windows, macOS, and WSL 1 are unsupported. This 0.1.0 source tree implements the process backend and an honest unavailable path for microVM. The microVM launcher itself is **not implemented**; even with KVM, `--backend microvm` returns an infrastructure error without running the command on the host. Workspace creation attempts reflink, then copies files. Overlay mounting is **not implemented**. See [microVM status](docs/microvm.md) and [design](docs/design.md).
+Linux and WSL 2 are supported targets. Native Windows, macOS, and WSL 1 are unsupported. The process backend uses cgroup v2 when a delegated controller subtree is available. Workspace creation tries reflink, overlay, then a full copy. The optional Firecracker v1.18.0 backend requires KVM and locally pinned runtime, kernel, and guest image files; it records an infrastructure error if those are missing. See [microVM setup](docs/microvm.md) and [design](docs/design.md).
 
-The default backend is process supervision, cgroup resource control when this user can create a child cgroup, and a copy-on-write reflink workspace when the filesystem permits one. **Cgroup limits are resource control, not a security sandbox.** A same-user process can read other host files and signal other host processes. Optional microVM isolation would belong to the external runtime and the host KVM setup. Missing counters are JSON `null`; the dashboard shows `unknown`. RSS is not private memory; cgroup `anon` is reported separately when available. If cgroup creation is denied, the measurement method is `proc-rusage` and enforcement is `none`.
+The default backend is process supervision, cgroup resource control when this user can create a child cgroup with active controllers, and a reflink or overlay workspace when available. **Cgroup limits are resource control, not a security sandbox.** A same-user process can read other host files and signal other host processes. The microVM lab launcher uses Firecracker without its production jailer. Missing counters are JSON `null`; the dashboard shows `unknown`. RSS is not private memory; cgroup `anon` is reported separately when available. If cgroup controllers are unavailable, the measurement method is `proc-rusage` and enforcement is `none`.
 
 ## Build and first run
 
@@ -61,6 +61,6 @@ The workspace lives in the state directory. `drop` removes only the named worksp
 
 ## Tests and related work
 
-Run `make test`, then `cd dashboard && npm run build && npm test`. The runner tests cover process exit, timeout, trace, workspace isolation, compare refusal, orphan reaping, and microVM unavailable behavior. This host's live feature results belong in [lab report](docs/lab-report.md), not in invented charts. See [related work](docs/related-work.md) for Microsandbox, Sandstorm, LayerFS, AgentCgroup, Cordon, and AgentRAMBench. TryAcct records attempts; it does not replace their sandboxing, workspace, or per-tool resource-control roles.
+Run `make test`, then `cd dashboard && npm run build && npm test`. The runner tests cover process exit, timeout, I/O traces, workspace isolation, compare refusal, orphan reaping, and microVM pin failure. This host's live feature results are in the [lab report](docs/lab-report.md). See [related work](docs/related-work.md) for Microsandbox, Sandstorm, LayerFS, AgentCgroup, Cordon, and AgentRAMBench. TryAcct records attempts; it does not replace their sandboxing, workspace, or per-tool resource-control roles.
 
 Licensed under Apache-2.0. See [LICENSE](LICENSE).
