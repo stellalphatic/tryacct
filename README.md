@@ -21,7 +21,7 @@ make
 
 The orphan fixture exits its leader while a child is alive. TryAcct returns 6 after reaping the leftover child. A normal command is `./tryacct run -- /bin/echo hello`. Each run writes `tryacct-ledger.json` and `tryacct-trace.jsonl` in the current directory and copies both into `$XDG_STATE_HOME/tryacct/attempts` or `~/.local/state/tryacct/attempts`. The latest current-directory files are overwritten by the next run; archived attempts remain distinct.
 
-For a complete supervisor sequence, run `./examples/demo.sh`. It prints every expected exit code, checks workspace source isolation, and exercises the dashboard HTTP endpoint. See [live demo guide](docs/demo.md). Set `TRYACCT_MICROVM_CONFIG` to a pinned guest manifest first to include the live guest checks; otherwise the script labels them unavailable.
+For a complete supervisor sequence, run `./examples/demo.sh`. It prints every expected exit code, checks workspace source isolation, and exercises the dashboard HTTP endpoint. See the [live demo guide](docs/demo.md) for clean-host setup. Set `TRYACCT_MICROVM_CONFIG` to the pinned manifest built by [the guest instructions](docs/microvm.md) to require both live guest checks; otherwise the script labels them unavailable. A configured but unavailable guest causes the script to fail.
 
 ## Dashboard
 
@@ -32,7 +32,7 @@ cd ..
 ./tryacct serve
 ```
 
-Open <http://127.0.0.1:8787>. The dashboard needs Node.js 22 or newer and has no package dependencies. The server binds to `127.0.0.1` by default. A non-loopback bind requires `TRYACCT_ACCESS_TOKEN`; do not expose a command-running API on an untrusted network. The browser receives ledgers, traces, probe results, and run status, never host credentials. Starting a run requires submitting the New run form. Its live chart reads measured trace samples, and a finished run opens its archived ledger and trace. A CLI run appears after refresh. See [dashboard details](docs/dashboard.md).
+Open <http://127.0.0.1:8787>. The dashboard needs Node.js 22 or newer and has no package dependencies. The server binds to `127.0.0.1` by default. A non-loopback bind requires `TRYACCT_ACCESS_TOKEN`; do not expose a command-running API on an untrusted network. The browser receives ledgers, traces, probe results, and run status, never host credentials. Starting a run requires submitting the New run form. Process runs chart measured samples; guest runs show lifecycle events and explicitly say periodic guest samples are unavailable. A finished run opens its archived ledger and trace. A CLI run appears after refresh. See [dashboard details](docs/dashboard.md).
 
 ## CLI
 

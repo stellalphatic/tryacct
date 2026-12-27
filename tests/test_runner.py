@@ -121,6 +121,17 @@ class RunnerTests(unittest.TestCase):
         self.assertTrue(src.exists())
         self.assertNotEqual(self.call('fork', src, '--name', '../bad').returncode, 0)
 
+    def test_empty_workspace_does_not_claim_reflink(self):
+        src = self.cwd / 'empty-source'
+        src.mkdir()
+        p = self.call('fork', src, '--name', 'empty-trial')
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn('(copy)', p.stdout)
+        workspace = self.cwd / 'state' / 'tryacct' / 'workspaces' / 'empty-trial'
+        metadata = json.loads((workspace / '.tryacct-workspace.json').read_text())
+        self.assertEqual(metadata['backend'], 'copy')
+        self.assertEqual(self.call('drop', 'empty-trial').returncode, 0)
+
     def test_compare_refuses_mixed_backends(self):
         self.call('run', '--', '/bin/true')
         first = self.cwd / 'first.json'

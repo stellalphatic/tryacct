@@ -24,6 +24,7 @@ function validRun(body) {
   if (!body || !Array.isArray(body.argv) || !body.argv.length || body.argv.length > 64 || body.argv.some(x => typeof x !== 'string' || !x || x.length > 1024)) throw new Error('Provide argv as a nonempty array of strings');
   if (!['process','microvm'].includes(body.backend)) throw new Error('Invalid backend');
   if (body.workspace && !/^[A-Za-z0-9_-]{1,100}$/.test(body.workspace)) throw new Error('Invalid workspace');
+  if (body.backend === 'microvm' && !body.workspace) throw new Error('microVM requires a named workspace');
   for (const k of ['memory','cpus','pids','timeout']) if (body[k] != null && (!Number.isSafeInteger(body[k]) || body[k] < 0 || body[k] > 1e12)) throw new Error(`Invalid ${k}`);
 }
 async function attempts() {
@@ -33,7 +34,7 @@ async function attempts() {
   return out.sort((a,b)=>b.attemptId.localeCompare(a.attemptId));
 }
 async function record(id, file) { if (!idPattern.test(id) || !['ledger.json','trace.jsonl'].includes(file)) throw new Error('Invalid record path'); return readFile(join(state,'attempts',id,file),'utf8'); }
-function probe() { const r=spawnSync(runner,['probe'],{encoding:'utf8',timeout:5000}); if(r.error || r.status) throw new Error(r.stderr || r.error?.message || 'Probe failed'); return JSON.parse(r.stdout); }
+function probe() { const r=spawnSync(runner,['probe'],{encoding:'utf8',timeout:30000}); if(r.error || r.status) throw new Error(r.stderr || r.error?.message || 'Probe failed'); return JSON.parse(r.stdout); }
 async function startRun(body) {
   validRun(body);
   if (body.backend === 'microvm' && !microvmEnabled(probe())) throw new Error('microVM unavailable on this host');
@@ -44,7 +45,7 @@ async function startRun(body) {
   args.push('--trace',`.tryacct/${id}.jsonl`,'--',...body.argv);
   await mkdir(join(project,'.tryacct'),{recursive:true});
   const child=spawn(runner,args,{cwd:project,stdio:['ignore','pipe','pipe'],shell:false});
-  const stateObj={ id, status:'running', started, argv:body.argv, stdout:'', stderr:'', exitCode:null, attemptId:null };
+  const stateObj={ id, status:'running', started, argv:body.argv, backend:body.backend, stdout:'', stderr:'', exitCode:null, attemptId:null };
   active.set(id,stateObj);
   child.stdout.on('data',d=>{stateObj.stdout=(stateObj.stdout+d).slice(-4000);});
   child.stderr.on('data',d=>{stateObj.stderr=(stateObj.stderr+d).slice(-4000);});

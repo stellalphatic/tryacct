@@ -44,11 +44,27 @@ step report 0 "$repo/tryacct" report workspace.json
 step compare 0 "$repo/tryacct" compare normal.json workspace.json
 
 if [ -n "${TRYACCT_MICROVM_CONFIG:-}" ]; then
-    if "$repo/tryacct" probe | grep -q '"microvmAvailable":true'; then
+    guest_probe=$("$repo/tryacct" probe)
+    if printf '%s\n' "$guest_probe" | grep -q '"microvmAvailable":true'; then
+        guest_rootfs=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["rootfs"]["path"])' "$TRYACCT_MICROVM_CONFIG")
+        if [ -z "$guest_rootfs" ]; then
+            printf 'guest image manifest exit code: 1 (expected 0)\n'
+            failed=1
+        else
+            for guest_exe in /sbin/tryacct-agent /bin/true /bin/sleep5; do
+                if debugfs -R "stat $guest_exe" "$guest_rootfs" 2>/dev/null | grep -q '^Inode:'; then
+                    printf 'guest image %s exit code: 0 (expected 0)\n' "$guest_exe"
+                else
+                    printf 'guest image %s exit code: 1 (expected 0)\n' "$guest_exe"
+                    failed=1
+                fi
+            done
+        fi
         step microvm-success 0 "$repo/tryacct" run --backend microvm --workspace "$workspace" --timeout 10 -- /bin/true
-        step microvm-timeout 124 "$repo/tryacct" run --backend microvm --workspace "$workspace" --timeout 1 -- /bin/sleep5
+        step microvm-timeout 124 "$repo/tryacct" run --backend microvm --workspace "$workspace" --timeout 2 -- /bin/sleep5
     else
-        printf 'microVM unavailable: see the probe reason; no host fallback was used.\n'
+        printf 'microVM required but unavailable: %s\n' "$guest_probe"
+        failed=1
     fi
 else
     printf 'microVM unavailable: set TRYACCT_MICROVM_CONFIG to a pinned guest manifest to enable the guest demonstration.\n'

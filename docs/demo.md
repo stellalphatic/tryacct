@@ -1,19 +1,78 @@
-# Live demo
+# Live demo guide
 
-From the repository root, build the dashboard and run the full supervisor sequence:
+## Prepare a clean Ubuntu or WSL 2 checkout
+
+Use an x86_64 Linux host with system `make`, a C compiler, Python 3, `mkfs.ext4`, `debugfs`, `curl`, and Node.js 22 or newer with npm. Firecracker also needs read/write access to `/dev/kvm`. From the repository root:
 
 ```sh
+sudo apt-get update
+sudo apt-get install -y build-essential curl e2fsprogs python3
+node -e 'if (Number(process.versions.node.split(".")[0]) < 22) process.exit(1)'
+npm --version
+export XDG_STATE_HOME="$(mktemp -d)"
+make
 cd dashboard && npm run build && cd ..
+./tryacct probe
+```
+
+If Node.js 22 is not installed, install it before this sequence using the [Node.js downloads](https://nodejs.org/en/download) for your host. Keep the same shell and `XDG_STATE_HOME` for the CLI and dashboard so they show the same attempts. The server binds to `127.0.0.1` by default.
+
+## Process-only sequence
+
+```sh
+unset TRYACCT_MICROVM_CONFIG
 ./examples/demo.sh
 ./tryacct serve
 ```
 
-This lab host has a scratch copy of `make` rather than a system installation. For the measured setup on this host, run `export PATH=/home/rizwan/Documents/Codex/2026-12-27/this-is-the-pat-token-github/work/make-local/usr/bin:$PATH` before the commands above. Set `XDG_STATE_HOME` to a writable state directory and `TRYACCT_MICROVM_CONFIG` to the pinned manifest before the script if you want the archived records and guest run in that state directory. On a normal Ubuntu development host, install `make` through the system package manager.
+The script prints each step's exit code. Expect normal command 0, orphan fixture 6 after its leftover child is reaped, workspace 0 with the source file still `original`, report and compare 0, dashboard HTTP checks 0, and final demo exit 0. It labels the guest steps unavailable when the manifest is unset. Open <http://127.0.0.1:8787>. Overview lists the CLI attempts after Refresh; Detail shows their ledgers, traces, and measured charts; Compare shows real deltas or refuses incompatible records; Host probe shows available capabilities.
 
-Open <http://127.0.0.1:8787>. Use Overview to see the CLI attempts after Refresh. Open an attempt to inspect its ledger, trace, process events, and measured charts. New run accepts an argv array; start `/bin/sleep 2` to watch the live memory chart update, then open its archived ledger and trace. Compare two process attempts; a mixed backend or measurement method is refused. Host probe shows the current capabilities and disables the microVM choice when unavailable. The server binds to `127.0.0.1` by default.
+In New run, enter `/bin/sleep 2`, keep **Process / cgroup**, and submit. The live memory line should update from measured trace samples. After completion, click **Open archived ledger and trace** to open that exact attempt. Null counters display as `unknown`.
 
-`examples/demo.sh` prints the exit code for each step. The normal run exits 0, the orphan fixture exits 6 with a `leftover-reap` trace event, and the workspace source remains `original` after the copy changes. `report` and `compare` print measurements or `unknown`. Ledgers and traces remain archived in `$XDG_STATE_HOME/tryacct/attempts` or `~/.local/state/tryacct/attempts` after the script removes its temporary workspace.
+Stop `./tryacct serve` with Ctrl+C before continuing in the same shell, or use a second terminal with the same `XDG_STATE_HOME`.
 
-For a live guest demonstration, configure `TRYACCT_MICROVM_CONFIG` as described in [microvm.md](microvm.md) before running the script. The pinned guest image must contain `/bin/true` and `/bin/sleep5`; the latter must run longer than one second. The script expects guest success exit 0 and timeout exit 124. If a capability is unavailable, say: **“This host does not provide that capability to this user; TryAcct reports the reason and uses only the recorded available backend.”** The microVM path never runs the guest command on the host.
+## Add the pinned guest demonstration
 
-The sequence demonstrates fork, exec, and wait through process supervision; process groups, signals, and reaping through the orphan fixture; copy-on-write files or full copying through the workspace; cgroup accounting only where a delegated child cgroup is available; and `/proc` sampling plus memory PSI through probe and traces. Explain that RSS includes shared pages and is distinct from anonymous memory, which is `unknown` without cgroup `memory.stat`. Describe the guest boundary only after a successful live microVM run, using its archived guest ledger as evidence. Process supervision and cgroup limits are resource control, not a security sandbox.
+Keep the same shell. Download the official Firecracker v1.18.0 release and Firecracker CI kernel, verify both pins, and build the single demo image outside the repository:
+
+```sh
+export TRYACCT_DEMO_ASSETS="$(mktemp -d)"
+curl -fL -o "$TRYACCT_DEMO_ASSETS/firecracker-v1.18.0-x86_64.tgz" \
+  'https://github.com/firecracker-microvm/firecracker/releases/download/v1.18.0/firecracker-v1.18.0-x86_64.tgz'
+printf '%s  %s\n' '1ac8eec866dd5eea14efecf6323e22b23eea24054545338a5b34bc5bca6623cd' \
+  "$TRYACCT_DEMO_ASSETS/firecracker-v1.18.0-x86_64.tgz" | sha256sum -c -
+tar -xzf "$TRYACCT_DEMO_ASSETS/firecracker-v1.18.0-x86_64.tgz" -C "$TRYACCT_DEMO_ASSETS"
+export TRYACCT_FIRECRACKER="$TRYACCT_DEMO_ASSETS/release-v1.18.0-x86_64/firecracker-v1.18.0-x86_64"
+printf '%s  %s\n' 'b33f46cd6d88834cf6a4f8d184f08f219809c636236bffd286d233a60602a2ba' \
+  "$TRYACCT_FIRECRACKER" | sha256sum -c -
+curl -fL -o "$TRYACCT_DEMO_ASSETS/vmlinux-6.1.155" \
+  'https://s3.amazonaws.com/spec.ccfc.min/firecracker-ci/v1.15/x86_64/vmlinux-6.1.155'
+printf '%s  %s\n' 'e20e46d0c36c55c0d1014eb20576171b3f3d922260d9f792017aeff53af3d4f2' \
+  "$TRYACCT_DEMO_ASSETS/vmlinux-6.1.155" | sha256sum -c -
+./scripts/build-smoke-guest.sh "$TRYACCT_FIRECRACKER" \
+  "$TRYACCT_DEMO_ASSETS/vmlinux-6.1.155" "$TRYACCT_DEMO_ASSETS/guest"
+export TRYACCT_MICROVM_CONFIG="$TRYACCT_DEMO_ASSETS/guest/manifest.json"
+./tryacct probe
+./examples/demo.sh
+```
+
+The image contains `/sbin/tryacct-agent`, `/bin/true`, and `/bin/sleep5`. The manifest stores the generated rootfs SHA-256; rebuilding changes that pin. See [microvm.md](microvm.md) for guest boundary and image details. With the manifest set, guest success and timeout are required demo steps: the script expects `/bin/true` exit 0 and `/bin/sleep5` with a two-second timeout exit 124. It checks that all three required files exist in the guest image. If prerequisites or a guest binary are missing, the script fails rather than claiming a guest pass.
+
+For a browser guest run, prepare a named workspace and keep the manifest set when starting the server:
+
+```sh
+mkdir -p demo-source
+./tryacct fork demo-source --name presenter-vm
+./tryacct serve
+```
+
+Open <http://127.0.0.1:8787>, choose **New run**, **microVM**, workspace `presenter-vm`, and command `/bin/true`. The live view shows `start`, `exec`, and `exit`; it states that periodic guest samples are unavailable. The archived button opens the guest ledger and trace after completion. Entering microVM without a named workspace is refused before launch. After the presentation, run `./tryacct drop presenter-vm`.
+
+## What to say when probe reports a limit
+
+- Cgroup: “This user cannot create a delegated child cgroup here, so TryAcct records process measurements without cgroup enforcement.”
+- Reflink: “This filesystem does not support the reflink TryAcct attempted, so the recorded workspace uses the next available backend.”
+- Overlay: “This user cannot mount overlay here, so the recorded workspace uses a full copy when reflink also fails.”
+- microVM: “KVM or a pinned guest prerequisite is unavailable, so TryAcct disables microVM and does not execute the guest command on the host.”
+
+Process and cgroup accounting is not a security sandbox. The microVM launcher does not use the Firecracker jailer. The demo shows fork/exec/wait, process groups, signals and reaping, file copy-on-write where available, cgroup accounting only where delegated, `/proc` sampling and PSI, and the distinction between RSS and anonymous memory. Describe the guest boundary only after a live guest attempt succeeds and its ledger is archived.

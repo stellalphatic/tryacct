@@ -16,6 +16,8 @@ cc -static -O2 -std=c11 -Wall -Wextra -Werror "$repo/src/guest-agent.c" \
     -o "$output/rootfs/sbin/tryacct-agent"
 printf 'int main(void){return 0;}\n' > "$output/guest-true.c"
 cc -static -O2 "$output/guest-true.c" -o "$output/rootfs/bin/true"
+cc -static -O2 -std=c11 -Wall -Wextra -Werror "$repo/src/guest-sleep5.c" \
+    -o "$output/rootfs/bin/sleep5"
 truncate -s 128M "$output/rootfs.ext4"
 mkfs.ext4 -q -F -d "$output/rootfs" "$output/rootfs.ext4"
 python3 - "$firecracker" "$kernel" "$output/rootfs.ext4" "$output/manifest.json" <<'PY'

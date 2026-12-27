@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — demo hardening
+
+- Removed private setup paths from the presenter guide and documented exact Firecracker release and fetchable CI kernel URLs with SHA-256 pins.
+- Made the single generated guest image contain the agent, `/bin/true`, and `/bin/sleep5`; a configured but unavailable guest now fails the demo script.
+- Added guest lifecycle and unavailable-sample explanations to the dashboard, named-workspace validation, and a longer probe timeout.
+- Record an empty workspace as a copy because no file was actually reflinked.
+- Added the process-only demo path to Ubuntu CI and refreshed the lab report with new runs.
+
 ## Unreleased — 0.2.0
 
 - Added pinned Firecracker guest launch, a static guest agent, a smoke-image builder, and live KVM verification.
