@@ -27,6 +27,12 @@ test('a finished live run resolves to its archived ledger and trace', async t =>
     }
     if (!ready && /listen (EPERM|EACCES)/.test(serverError)) { t.skip('local TCP bind is restricted'); return; }
     assert.ok(ready, `dashboard server should start: ${serverError}`);
+    const missingWorkspace = await fetch(`${base}/api/run`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ backend: 'microvm', argv: ['/bin/true'] })
+    });
+    assert.equal(missingWorkspace.status, 400);
+    assert.match((await missingWorkspace.json()).error, /named workspace/);
     const created = await fetch(`${base}/api/run`, {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ backend: 'process', argv: ['/bin/sleep', '1'] })

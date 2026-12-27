@@ -8,3 +8,8 @@ export function compareLedgers(a, b) {
   return { delta };
 }
 export function microvmEnabled(probe) { return probe.microvmAvailable === true; }
+export function guestSampleNotice(backend, samples) {
+  return backend === 'microvm' && !samples.some(x => x.type === 'sample')
+    ? 'Periodic guest samples are unavailable. Guest lifecycle events appear below.'
+    : '';
+}
