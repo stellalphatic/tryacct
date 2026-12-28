@@ -25,11 +25,37 @@ unset TRYACCT_MICROVM_CONFIG
 ./tryacct serve
 ```
 
-The script prints each step's exit code. Expect normal command 0, orphan fixture 6 after its leftover child is reaped, workspace 0 with the source file still `original`, report and compare 0, dashboard HTTP checks 0, and final demo exit 0. It labels the guest steps unavailable when the manifest is unset. Open <http://127.0.0.1:8787>. Overview lists the CLI attempts after Refresh; Detail shows their ledgers, traces, and measured charts; Compare shows real deltas or refuses incompatible records; Host probe shows available capabilities.
+The script prints each step's exit code. Expect normal command 0, orphan fixture 6 after its leftover child is reaped, workspace 0 with the source file still `original`, report and compare 0, dashboard HTTP checks 0, and final demo exit 0. It labels the guest steps unavailable when the manifest is unset. Open <http://127.0.0.1:8787>. Overview lists the CLI attempts after Refresh. History keeps every recorded counter for those attempts. Detail shows the ledger, traces, sample history, and measured charts. Compare shows real deltas or refuses incompatible records. Host probe shows available capabilities.
 
 In New run, enter `/bin/sleep 2`, keep **Process / cgroup**, and submit. The live memory line should update from measured trace samples. After completion, click **Open archived ledger and trace** to open that exact attempt. Null counters display as `unknown`.
 
 Stop `./tryacct serve` with Ctrl+C before continuing in the same shell, or use a second terminal with the same `XDG_STATE_HOME`.
+
+## Presentation sequence on a host that already serves the dashboard
+
+Do not run `./examples/demo.sh` while the public dashboard is already bound to port 8787. That script starts its own server on the same port. Use the CLI against the same state directory the dashboard reads, then refresh the browser.
+
+```sh
+cd /tmp/tryacct-audit
+export XDG_STATE_HOME=/tmp/tryacct-audit-state
+unset TRYACCT_MICROVM_CONFIG
+./tryacct probe
+./tryacct run --timeout 10 -- /bin/echo hello
+./tryacct report tryacct-ledger.json
+./tryacct run --timeout 10 -- ./fixtures/orphan-server.sh; echo "orphan exit: $?"
+./tryacct report tryacct-ledger.json
+```
+
+Expect the echo command to exit 0. Expect the orphan fixture to exit 6 after TryAcct reaps the leftover child. On a host where `cgroupWritable` is false, the report shows measurement method `proc-rusage` and enforcement `none`. Refresh Overview and History after these runs. The new attempts appear because the CLI and the dashboard used the same `XDG_STATE_HOME`. A new ledger records the command and any requested limits.
+
+A full scripted check can still run beside the public dashboard if it uses another port and another state directory:
+
+```sh
+export XDG_STATE_HOME="$(mktemp -d)"
+TRYACCT_DEMO_PORT=8791 ./examples/demo.sh
+```
+
+That script checks the runner. It does not replace the browser walkthrough.
 
 ## Add the pinned guest demonstration
 

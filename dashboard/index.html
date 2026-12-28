@@ -1,1 +1,57 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TryAcct · Attempt lab</title><link rel="stylesheet" href="/style.css"></head><body><div class="shell"><aside class="sidebar"><div class="brand"><span class="mark">T<span>.</span></span><div><strong>TryAcct</strong><small>ATTEMPT LAB / LOCAL</small></div></div><nav aria-label="Main navigation"><button data-view="overview" class="active"><span>◫</span> Overview</button><button data-view="new"><span>＋</span> New run</button><button data-view="compare"><span>⇄</span> Compare</button><button data-view="probe"><span>◎</span> Host probe</button></nav><div class="sidefoot"><span class="live-dot"></span> LOCAL SESSION <small>127.0.0.1 · NO CLOUD SYNC</small></div></aside><main><header><div><span class="eyebrow">LINUX ATTEMPT ACCOUNTING</span><h1 id="title">Overview</h1></div><div class="headright"><span id="clock"></span><button class="outline" id="refresh">↻ Refresh</button></div></header><section id="content" aria-live="polite"><div class="loading">Loading records…</div></section><footer>Process supervision and cgroup resource control are not a security sandbox. A same-user process can read other files and signal other processes. Optional microVM isolation depends on the external runtime and KVM. Unknown measurements remain unknown.</footer></main></div><script type="module" src="/app.js"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f4f6f8">
+  <title>TryAcct</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231d4f91'/%3E%3Cpath d='M8 20V12h4v8H8zm6 0V8h4v12h-4zm6 0v-6h4v6h-4z' fill='%23f7f9fb'/%3E%3C/svg%3E">
+</head>
+<body>
+  <a class="skip" href="#content">Skip to records</a>
+  <div class="shell">
+    <aside class="rail">
+      <a class="brand" href="/" data-link>
+        <span class="mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M4 17V9h3v8H4zm6.5 0V5h3v12h-3zM17 17v-5h3v5h-3z"/></svg>
+        </span>
+        <span>
+          <strong>TryAcct</strong>
+          <small>Attempt accounting</small>
+        </span>
+      </a>
+      <nav aria-label="Main">
+        <a href="/" data-link data-view="overview"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13h7V4H4v9zm9 7h7V4h-7v16zM4 20h7v-5H4v5z"/></svg><span class="nav-full">Overview</span><span class="nav-short">Overview</span></a>
+        <a href="/proofs" data-link data-view="proofs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z"/></svg><span class="nav-full">Proofs</span><span class="nav-short">Proofs</span></a>
+        <a href="/new" data-link data-view="new"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6V5z"/></svg><span class="nav-full">New run</span><span class="nav-short">New</span></a>
+        <a href="/history" data-link data-view="history"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v2H5V4zm0 5h14v2H5V9zm0 5h9v2H5v-2zm0 5h9v2H5v-2z"/></svg><span class="nav-full">History</span><span class="nav-short">History</span></a>
+        <a href="/compare" data-link data-view="compare"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h11l-3-3 1.4-1.4L21.8 8l-5.4 5.4L15 12l3-3H7V7zm10 10H6l3 3-1.4 1.4L2.2 16l5.4-5.4L9 12l-3 3h11v2z"/></svg><span class="nav-full">Compare</span><span class="nav-short">Compare</span></a>
+        <a href="/probe" data-link data-view="probe"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 9 9 0 0 0-9-9zm0 2a7 7 0 0 1 6.3 4H14v2h5.9A7 7 0 1 1 12 5z"/></svg><span class="nav-full">Host probe</span><span class="nav-short">Probe</span></a>
+        <a href="/docs" data-link data-view="docs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l5 5v13H6V3zm8 1.5V9h4.5L14 4.5zM8 12h8v2H8v-2zm0 4h8v2H8v-2z"/></svg><span class="nav-full">Docs</span><span class="nav-short">Docs</span></a>
+      </nav>
+      <p class="rail-note">Proofs run the real leftover and workspace cases. A missing counter stays unknown. Process control is not a sandbox.</p>
+    </aside>
+    <div class="stage">
+      <header class="top">
+        <div>
+          <p class="kicker">Linux attempt lab</p>
+          <h1 id="title">Overview</h1>
+        </div>
+        <div class="top-actions">
+          <span id="clock" class="clock"></span>
+          <button class="button" id="refresh" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5V2L8 6l4 4V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z"/></svg>
+            Refresh
+          </button>
+        </div>
+      </header>
+      <main id="content" aria-live="polite">
+        <div class="skeleton" aria-hidden="true"><div></div><div></div><div></div></div>
+      </main>
+      <footer>Process and cgroup control are resource accounting, not a security sandbox. A microVM result counts only when the pinned guest actually launched. Unknown measurements stay unknown.</footer>
+    </div>
+  </div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

@@ -116,7 +116,10 @@ def main(command):
               "enforcement": "microvm-runtime", "workspace": workspace,
               "workspaceBackend": "none", "tracePath": str(trace_path),
               "sampleIntervalMs": 200,
-              "observability": {"sampleCount": 0, "droppedSamples": 0}}
+              "observability": {"sampleCount": 0, "droppedSamples": 0},
+              "command": command, "memoryLimitBytes": memory or None,
+              "cpuLimit": cpus or None, "pidsLimit": None,
+              "timeoutSeconds": timeout or None}
     with trace_path.open("w") as trace:
         trace.write(json.dumps({"type": "header", "attemptId": attempt,
                                 "backend": "microvm", "sampleIntervalMs": 200,

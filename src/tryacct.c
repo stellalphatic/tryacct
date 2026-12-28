@@ -163,8 +163,10 @@ static int proc_io(pid_t group,long long *rd,long long *wr){
     closedir(d);if(!found)return -1;*rd=a;*wr=b;return 0;
 }
 static void event(FILE *f,const char *name,const char *reason){if(!f)return;fprintf(f,"{\"type\":\"event\",\"timeMs\":%lld,\"event\":",epoch_ms());jsonstr(f,name);if(reason){fputs(",\"reason\":",f);jsonstr(f,reason);}fputs("}\n",f);fflush(f);}
-struct result { char id[80],backend[16],status[32],method[32],enforcement[32],trace[PATHLEN],workspace[128],workspace_backend[24];int exit_code,leftovers,samples,dropped;long long wall,cpu,peak,anon,io_read,io_write,max_pids;};
-static void ledger(FILE *f,const struct result *r){fputs("{\"schemaVersion\":1,\"attemptId\":",f);jsonstr(f,r->id);fputs(",\"backend\":",f);jsonstr(f,r->backend);fputs(",\"status\":",f);jsonstr(f,r->status);fprintf(f,",\"exitCode\":%d,\"leftoverCount\":%d,\"wallTimeMs\":",r->exit_code,r->leftovers);nullable(f,r->wall);fputs(",\"cpuTimeNs\":",f);nullable(f,r->cpu);fputs(",\"peakMemoryBytes\":",f);nullable(f,r->peak);fputs(",\"anonMemoryBytes\":",f);nullable(f,r->anon);fputs(",\"ioReadBytes\":",f);nullable(f,r->io_read);fputs(",\"ioWriteBytes\":",f);nullable(f,r->io_write);fputs(",\"peakPids\":",f);nullable(f,r->max_pids);fputs(",\"measurementMethod\":",f);jsonstr(f,r->method);fputs(",\"enforcement\":",f);jsonstr(f,r->enforcement);fputs(",\"workspace\":",f);jsonstr(f,r->workspace);fputs(",\"workspaceBackend\":",f);jsonstr(f,r->workspace_backend);fputs(",\"tracePath\":",f);jsonstr(f,r->trace);fprintf(f,",\"sampleIntervalMs\":%d,\"observability\":{\"sampleCount\":%d,\"droppedSamples\":%d}}\n",TRYACCT_SAMPLE_MS,r->samples,r->dropped);}
+struct result { char id[80],backend[16],status[32],method[32],enforcement[32],trace[PATHLEN],workspace[128],workspace_backend[24],command[4096];int exit_code,leftovers,samples,dropped,cpu_limit,pids_limit,timeout;long long wall,cpu,peak,anon,io_read,io_write,max_pids,memory_limit;};
+static void set_command(struct result *r,int argc,char **argv,int start){FILE *f=fmemopen(r->command,sizeof r->command,"w");if(!f){strcpy(r->command,"null");return;}fputc('[',f);for(int n=start;n<argc;n++){if(n>start)fputc(',',f);jsonstr(f,argv[n]);}fputc(']',f);if(fclose(f)||!r->command[0]||r->command[strlen(r->command)-1]!=']')strcpy(r->command,"null");}
+static void write_header(FILE *trace,const struct result *r,const char *host,int *written){if(!trace||*written)return;fputs("{\"type\":\"header\",\"attemptId\":",trace);jsonstr(trace,r->id);fputs(",\"backend\":",trace);jsonstr(trace,r->backend);fprintf(trace,",\"sampleIntervalMs\":%d,\"host\":",TRYACCT_SAMPLE_MS);jsonstr(trace,host);fputs(",\"measurementMethod\":",trace);jsonstr(trace,r->method);fputs("}\n",trace);fflush(trace);*written=1;}
+static void ledger(FILE *f,const struct result *r){fputs("{\"schemaVersion\":1,\"attemptId\":",f);jsonstr(f,r->id);fputs(",\"backend\":",f);jsonstr(f,r->backend);fputs(",\"status\":",f);jsonstr(f,r->status);fprintf(f,",\"exitCode\":%d,\"leftoverCount\":%d,\"wallTimeMs\":",r->exit_code,r->leftovers);nullable(f,r->wall);fputs(",\"cpuTimeNs\":",f);nullable(f,r->cpu);fputs(",\"peakMemoryBytes\":",f);nullable(f,r->peak);fputs(",\"anonMemoryBytes\":",f);nullable(f,r->anon);fputs(",\"ioReadBytes\":",f);nullable(f,r->io_read);fputs(",\"ioWriteBytes\":",f);nullable(f,r->io_write);fputs(",\"peakPids\":",f);nullable(f,r->max_pids);fputs(",\"measurementMethod\":",f);jsonstr(f,r->method);fputs(",\"enforcement\":",f);jsonstr(f,r->enforcement);fputs(",\"workspace\":",f);jsonstr(f,r->workspace);fputs(",\"workspaceBackend\":",f);jsonstr(f,r->workspace_backend);fputs(",\"tracePath\":",f);jsonstr(f,r->trace);fprintf(f,",\"sampleIntervalMs\":%d,\"observability\":{\"sampleCount\":%d,\"droppedSamples\":%d},\"command\":%s,\"memoryLimitBytes\":",TRYACCT_SAMPLE_MS,r->samples,r->dropped,r->command[0]?r->command:"null");nullable(f,r->memory_limit>0?r->memory_limit:-1);fputs(",\"cpuLimit\":",f);nullable(f,r->cpu_limit>0?r->cpu_limit:-1);fputs(",\"pidsLimit\":",f);nullable(f,r->pids_limit>0?r->pids_limit:-1);fputs(",\"timeoutSeconds\":",f);nullable(f,r->timeout>0?r->timeout:-1);fputs("}\n",f);}
 static int save_result(const struct result *r){FILE *f=fopen("tryacct-ledger.json","w");if(!f){perror("ledger");return -1;}ledger(f,r);if(fclose(f))return -1;char dir[PATHLEN],path[PATHLEN];if(state_path(dir,sizeof dir,"attempts")||mkdirs(dir))return -1;if(path_join(path,sizeof path,dir,r->id))return -1;if(mkdirs(path))return -1;char dst[PATHLEN];if(path_join(dst,sizeof dst,path,"ledger.json"))return -1;int rf=0;if(copy_file("tryacct-ledger.json",dst,&rf,NULL))return -1;if(path_join(dst,sizeof dst,path,"trace.jsonl"))return -1;if(access(r->trace,R_OK)==0&&copy_file(r->trace,dst,&rf,NULL))return -1;return 0;}
 static int write_limit(const char *cg,const char *file,const char *value){char p[PATHLEN];snprintf(p,sizeof p,"%s/%s",cg,file);FILE *f=fopen(p,"w");if(!f)return -1;int rc=fputs(value,f)<0?-1:0;if(fclose(f))rc=-1;return rc;}
 static int write_pid(const char *cg,pid_t pid){char s[64];snprintf(s,sizeof s,"%d",pid);return write_limit(cg,"cgroup.procs",s);}
@@ -191,7 +193,9 @@ static int run(int argc,char **argv){
        (strcmp(backend,"process")&&strcmp(backend,"microvm"))||
        memory<0||cpus<0||pids<0||timeout<0)return 2;
     struct result r={.exit_code=4,.wall=-1,.cpu=-1,.peak=-1,.anon=-1,
-                     .io_read=-1,.io_write=-1,.max_pids=-1};
+                     .io_read=-1,.io_write=-1,.max_pids=-1,.memory_limit=memory,
+                     .cpu_limit=cpus,.pids_limit=pids,.timeout=timeout};
+    set_command(&r,argc,argv,i);
     snprintf(r.id,sizeof r.id,"%lld-%ld",epoch_ms(),(long)getpid());
     snprintf(r.backend,sizeof r.backend,"%s",backend);
     strcpy(r.status,"infra-error");
@@ -204,11 +208,7 @@ static int run(int argc,char **argv){
     if(!trace){perror("trace");return 4;}
     char host[256]="unknown";
     gethostname(host,sizeof host-1);
-    fputs("{\"type\":\"header\",\"attemptId\":",trace);jsonstr(trace,r.id);
-    fputs(",\"backend\":",trace);jsonstr(trace,backend);
-    fprintf(trace,",\"sampleIntervalMs\":%d,\"host\":",TRYACCT_SAMPLE_MS);
-    jsonstr(trace,host);fputs(",\"measurementMethod\":",trace);
-    jsonstr(trace,r.method);fputs("}\n",trace);
+    int header_written=0;
     char cg[PATHLEN]="";int cg_ok=0;
     if(!strcmp(backend,"microvm")){
         char helper[PATHLEN],s[64];
@@ -248,6 +248,7 @@ static int run(int argc,char **argv){
     long long avail=memavailable();double psi=psi_avg10();
     if((avail>=0&&avail<268435456LL+memory)||(psi>=50.0)){
         strcpy(r.status,"admission-refused");r.exit_code=3;
+        write_header(trace,&r,host,&header_written);
         event(trace,"admission-refused","memory reserve or PSI threshold exceeded");
         fclose(trace);save_result(&r);return 3;
     }
@@ -264,11 +265,11 @@ static int run(int argc,char **argv){
             if(!cg_ok)rmdir(cg);
         }
     }
-    if(requirecg&&!cg_ok){event(trace,"error","cgroup unavailable");fclose(trace);save_result(&r);return 4;}
+    if(requirecg&&!cg_ok){write_header(trace,&r,host,&header_written);event(trace,"error","cgroup unavailable");fclose(trace);save_result(&r);return 4;}
     if(cg_ok){strcpy(r.method,"cgroup-v2");strcpy(r.enforcement,"cgroup-v2");}
     if(prctl(PR_SET_CHILD_SUBREAPER,1))goto infra;
     int gate[2];if(pipe2(gate,O_CLOEXEC))goto infra;
-    double start=now();event(trace,"start",NULL);
+    double start=now();
     pid_t pid=fork();
     if(pid<0){close(gate[0]);close(gate[1]);goto infra;}
     if(pid==0){
@@ -283,6 +284,8 @@ static int run(int argc,char **argv){
         cg_ok=0;strcpy(r.method,"proc-rusage");strcpy(r.enforcement,"none");
         rmdir(cg);
     }
+    write_header(trace,&r,host,&header_written);
+    event(trace,"start",NULL);
     if(write(gate[1],"x",1)!=1)kill(pid,SIGKILL);
     close(gate[1]);event(trace,"exec",NULL);
     int status=0,timed=0;struct rusage ru={0};
@@ -375,6 +378,7 @@ child_error:
     kill(-pid,SIGKILL);adopted_children(pid,SIGKILL);waitpid(pid,NULL,0);
 infra:
     if(cg_ok){cgroup_kill(cg);rmdir(cg);}
+    write_header(trace,&r,host,&header_written);
     event(trace,"error","runner infrastructure failure");fclose(trace);save_result(&r);return 4;
 }
 static char *load(const char *p){FILE *f=fopen(p,"r");if(!f)return NULL;fseek(f,0,SEEK_END);long n=ftell(f);rewind(f);if(n<0||n>1000000){fclose(f);return NULL;}char *b=calloc((size_t)n+1,1);if(!b){fclose(f);return NULL;}if(fread(b,1,(size_t)n,f)!=(size_t)n){free(b);fclose(f);return NULL;}fclose(f);return b;}
