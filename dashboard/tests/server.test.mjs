@@ -27,6 +27,26 @@ test('a finished live run resolves to its archived ledger and trace', async t =>
     }
     if (!ready && /listen (EPERM|EACCES)/.test(serverError)) { t.skip('local TCP bind is restricted'); return; }
     assert.ok(ready, `dashboard server should start: ${serverError}`);
+    const docsPage = await fetch(`${base}/docs`);
+    const historyPage = await fetch(`${base}/history`);
+    const learn = await fetch(`${base}/learn.md`);
+    assert.equal(docsPage.status, 200);
+    assert.equal(historyPage.status, 200);
+    assert.match(await historyPage.text(), /TryAcct/);
+    const missingPage = await fetch(`${base}/attempts/missing`);
+    assert.equal(missingPage.status, 200);
+    assert.match(await missingPage.text(), /TryAcct/);
+    assert.match(await docsPage.text(), /TryAcct/);
+    assert.equal(learn.status, 200);
+    const learnText = await learn.text();
+    assert.match(learnText, /## The problem/);
+    assert.match(learnText, /History lists every archived attempt/);
+    const proof = await fetch(`${base}/api/proofs/workspace`, { method: 'POST' });
+    assert.equal(proof.status, 200);
+    const workspace = await proof.json();
+    assert.equal(workspace.sourceBefore, 'original');
+    assert.equal(workspace.sourceAfter, 'original');
+    assert.equal(workspace.unchanged, true);
     const missingWorkspace = await fetch(`${base}/api/run`, {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ backend: 'microvm', argv: ['/bin/true'] })
@@ -55,6 +75,9 @@ test('a finished live run resolves to its archived ledger and trace', async t =>
     const ledger = await (await fetch(`${base}/api/attempts/${run.attemptId}/ledger`)).json();
     const trace = await (await fetch(`${base}/api/attempts/${run.attemptId}/trace`)).text();
     assert.equal(ledger.attemptId, run.attemptId);
+    assert.deepEqual(ledger.command, ['/bin/sleep', '1']);
+    assert.equal(ledger.memoryLimitBytes, null);
+    assert.equal(ledger.timeoutSeconds, null);
     assert.match(trace, /"type":"sample"/);
     assert.equal(JSON.parse(await readFile(join(state, 'tryacct', 'attempts', run.attemptId, 'ledger.json'), 'utf8')).attemptId, run.attemptId);
   } finally {

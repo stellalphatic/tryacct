@@ -32,7 +32,7 @@ cd ..
 ./tryacct serve
 ```
 
-Open <http://127.0.0.1:8787>. The dashboard needs Node.js 22 or newer and has no package dependencies. The server binds to `127.0.0.1` by default. A non-loopback bind requires `TRYACCT_ACCESS_TOKEN`; do not expose a command-running API on an untrusted network. The browser receives ledgers, traces, probe results, and run status, never host credentials. Starting a run requires submitting the New run form. Process runs chart measured samples; guest runs show lifecycle events and explicitly say periodic guest samples are unavailable. A finished run opens its archived ledger and trace. A CLI run appears after refresh. See [dashboard details](docs/dashboard.md).
+Open <http://127.0.0.1:8787>. The long explanation of the problem, design, and working is in [docs/learn.md](docs/learn.md), and the dashboard Docs view renders that same page. The dashboard needs Node.js 22 or newer and has no package dependencies. The server binds to `127.0.0.1` by default. A non-loopback bind requires `TRYACCT_ACCESS_TOKEN`; do not expose a command-running API on an untrusted network. The browser receives ledgers, traces, probe results, and run status, never host credentials. Starting a run requires submitting the New run form. Process runs chart measured samples; guest runs show lifecycle events and explicitly say periodic guest samples are unavailable. A finished run opens its archived ledger and trace. A CLI run appears after refresh. See [dashboard details](docs/dashboard.md).
 
 ## CLI
 

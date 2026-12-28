@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased — production dashboard
+
+- Rebuilt the dashboard as a light operations console with system fonts, SVG icons, and measured charts for memory, CPU, process count, and I/O.
+- Added overview status mix, recent wall-time, peak-memory, and ledger CPU bars, a wall-time trend, chart hover, and process snapshots. Compare now aligns both memory and CPU traces.
+- Added a Proofs view for the leftover-child and workspace cases, plus an attempt verdict, claim list, timeline, and process tree.
+- Record the command and requested limits in each new ledger, and add a History view with full counters, sample history, medians, and CSV export.
+
+## Unreleased — dashboard and learning docs
+
+- Rebuilt the local dashboard as a light instrument panel with URL views, attempt filters, presenter presets, labeled charts, and a Docs view.
+- Made host probe asynchronous, cached a successful probe for 2 seconds, and kept a fresh probe before microVM launch.
+- Added docs/learn.md as the long explanation of the problem, solution, architecture, and design decisions.
+- Write the process trace header after cgroup attach or fallback, so the header method matches the ledger.
+
 ## Unreleased — demo hardening
 
 - Removed private setup paths from the presenter guide and documented exact Firecracker release and fetchable CI kernel URLs with SHA-256 pins.

@@ -34,6 +34,8 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(p.returncode, 0, p.stderr)
         a = self.ledger()
         self.assertEqual(a['status'], 'ok')
+        self.assertEqual(a['command'], ['/bin/true'])
+        self.assertIsNone(a['memoryLimitBytes'])
         self.assertIn(a['measurementMethod'], ['proc-rusage', 'cgroup-v2'])
         if a['measurementMethod'] == 'proc-rusage':
             self.assertGreater(a['peakMemoryBytes'], 0)
